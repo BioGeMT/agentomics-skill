@@ -1,0 +1,7 @@
+interface:
+  display_name: "Agentomics"
+  icon_small: "./assets/icon.svg"
+  icon_large: "./assets/icon.png"
+  brand_color: "#262422"
+  short_description: "Develop a supervised ML model with the Agentomics loop"
+  default_prompt: "Use $agentomics to develop a classifier for data/train.csv. Work for up to 90 minutes on CPU."

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Agentomics: explore"
+  short_description: "Stage worker dispatched by agentomics"
+policy:
+  allow_implicit_invocation: false
