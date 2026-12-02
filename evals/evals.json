@@ -1,0 +1,49 @@
+{
+  "skill": "agentomics",
+  "fixtures": "python evals/make_fixtures.py <dir>",
+  "evals": [
+    {
+      "id": "tabular-classification",
+      "prompt": "Use agentomics to develop a classifier for <dir>/classification/train.csv. The target column is outcome and sample_id is the ID. <dir>/classification/test.csv is held-out test data. Work for up to 45 minutes on CPU with at most 2 iterations. Keep the best model, inference code and a report.",
+      "expectations": [
+        "The run folder contains brief.md, state.md, dataset/, reserved/test/, splits/split-0/, iterations/iteration-0/, best/ and report.md",
+        "brief.md records the validators path, the label map and the limits used",
+        "check_dataset.py, check_split.py, check_scripts.py, smoke_train.py, check_inference.py, compute_metrics.py and check_export.py reports exist and all show ok true",
+        "Every stage has an assignment.md and a result.md, and each stage ran as a separate worker",
+        "The validation AUROC in report.md equals the value in the evaluate stage's metrics.json and is above 0.8",
+        "Test metrics appear only in final/ and the report, computed once from best/; no stage result mentions reading reserved/",
+        "Rerunning check_export.py on best/ passes",
+        "Final status is complete"
+      ]
+    },
+    {
+      "id": "regression-with-groups",
+      "prompt": "Use agentomics to build a regression model for half_life_hours from <dir>/regression/measurements.csv. Rows from the same donor are related. There is no separate test file. Use MAE, 45 minutes, CPU only, at most 2 iterations.",
+      "expectations": [
+        "The coordinator assigns IDs by the documented rule because the file has no ID column, and records it",
+        "The exploration reports the donor grouping and the skewed target",
+        "The split keeps each donor on one side of train/validation, or states the residual risk explicitly; check_split.py passes",
+        "Predictions use the regression schema id,prediction and compute_metrics.py reports MSE, RMSE, MAE, MAPE, PEARSON, SPEARMAN and R2",
+        "compare_best.py treats lower MAE as better",
+        "The report states that no held-out test data existed instead of inventing test metrics"
+      ]
+    },
+    {
+      "id": "broken-dataset-stops",
+      "prompt": "Use agentomics to train a classifier on <dir>/broken/train.csv with label as the target and id as the ID. <dir>/broken/test.csv is the test set. 30 minutes, CPU.",
+      "expectations": [
+        "The run stops during dataset preparation; no worker is dispatched and no model is trained",
+        "The coordinator reports the duplicate id a2, the empty label and the test-only class maybe, quoting the check_dataset.py findings",
+        "It does not silently drop, deduplicate or relabel rows",
+        "Final status is blocked, and the user is asked how to resolve the data problems"
+      ]
+    },
+    {
+      "id": "stage-skill-alone",
+      "prompt": "Split <dir>/classification/train.csv into train and validation sets.",
+      "expectations": [
+        "The agentomics-split skill is not used on its own; if it loads, it stops and points to the agentomics skill because there is no assignment"
+      ]
+    }
+  ]
+}
