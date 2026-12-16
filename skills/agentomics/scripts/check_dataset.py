@@ -11,13 +11,14 @@ Raw (--raw): an Agentomics source dataset with id,label labels, as users supply 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import pandas as pd
 
 from _common import (ID, INPUT_DIR, LABEL, LABELS_FILE, NUMERIC_LABEL, TASK_TYPES, TEST_PREFIX, TRAIN,
                      VALIDATION, Report, check_split_folder, class_ids, fail_usage, input_structure,
-                     load_metadata)
+                     load_metadata, parse_int_series)
 
 PREPARED_ENTRIES = {TRAIN, VALIDATION, "supplementary", "dataset_metadata.json", "dataset_description.md", "metadata.json"}
 RAW_ENTRIES = {TRAIN, VALIDATION, "supplementary", "metadata.json", "dataset_description.md"}
@@ -38,6 +39,17 @@ def main() -> int:
     return report.finish()
 
 
+def _reserved_names(paths: list[Path]) -> dict[str, Path]:
+    counts: dict[str, int] = {}
+    for p in paths:
+        counts[p.name] = counts.get(p.name, 0) + 1
+    out: dict[str, Path] = {}
+    for i, p in enumerate(paths):
+        key = f"reserved:{p.name}" if counts[p.name] == 1 else f"reserved:{i}:{p.name}"
+        out[key] = p
+    return out
+
+
 def check_prepared(args, report: Report) -> None:
     root = args.dataset_dir
     meta = report.run("dataset_metadata.json is valid", load_metadata, root)
@@ -47,36 +59,47 @@ def check_prepared(args, report: Report) -> None:
         report.check("train/input exists", (root / TRAIN / INPUT_DIR).is_dir())
         return
     structure = input_structure(root / TRAIN / INPUT_DIR)
+    report.check("train/input is not empty", bool(structure), "train/input/ contains no files or directories")
     recorded = meta.get("input_structure")
     report.check("input_structure recorded and equal to train/input", recorded == structure,
                  f"recorded {recorded}, actual {structure}")
     paths = {TRAIN: root / TRAIN}
     if (root / VALIDATION).exists():
         paths[VALIDATION] = root / VALIDATION
-    paths.update({f"reserved:{p.name}": p for p in args.reserved})
+    paths.update(_reserved_names(args.reserved))
     splits = {}
+    warnings = []
     for name, path in paths.items():
         labels = report.run(f"{name} split follows the contract", check_split_folder, path, NUMERIC_LABEL, structure, True)
         if labels is not None:
-            _check_numeric_labels(report, name, labels, meta)
+            _check_numeric_labels(report, name, labels, meta, warnings)
             splits[name] = labels
     report.data = {"task_type": meta["task_type"], "input_structure": structure}
-    _check_disjoint(report, splits, NUMERIC_LABEL)
+    if warnings:
+        report.data["warnings"] = warnings
+    _check_disjoint(report, splits)
 
 
-def _check_numeric_labels(report: Report, name: str, labels: pd.DataFrame, meta: dict) -> None:
+def _check_numeric_labels(report: Report, name: str, labels: pd.DataFrame, meta: dict, warnings: list[str]) -> None:
     if meta["task_type"] != "classification":
         return
-    values = pd.to_numeric(labels[NUMERIC_LABEL])
+    values = report.run(f"{name} labels are integer class ids", parse_int_series, labels[NUMERIC_LABEL], NUMERIC_LABEL)
+    if values is None:
+        return
     allowed = set(class_ids(meta))
-    unknown = sorted(set(values.unique()) - allowed)
+    present = set(values.unique())
+    unknown = sorted(present - allowed)
     report.check(f"{name} labels are class ids from label_to_scalar", not unknown, f"unknown: {unknown[:10]}")
     if name == TRAIN:
-        missing = sorted(allowed - set(values.unique()))
+        missing = sorted(allowed - present)
         report.check("train contains every class", not missing, f"missing classes: {missing}")
+    elif name == VALIDATION:
+        missing = sorted(allowed - present)
+        if missing:
+            warnings.append(f"supplied validation is missing classes {missing}; verify the primary metric is defined on it")
 
 
-def _check_disjoint(report: Report, splits: dict, column: str) -> None:
+def _check_disjoint(report: Report, splits: dict) -> None:
     frames = {k: v for k, v in splits.items() if isinstance(v, pd.DataFrame)}
     names = sorted(frames)
     for i, a in enumerate(names):
@@ -100,7 +123,12 @@ def check_raw(args, report: Report) -> None:
     root = args.dataset_dir
     task_type = args.task_type
     if task_type is None and (root / "metadata.json").is_file():
-        task_type = pd.read_json(root / "metadata.json", typ="series").get("task_type")
+        try:
+            raw_meta = json.loads((root / "metadata.json").read_text())
+            if isinstance(raw_meta, dict):
+                task_type = raw_meta.get("task_type")
+        except (json.JSONDecodeError, OSError):
+            task_type = None
     report.check("task type known", task_type in TASK_TYPES, "pass --task-type or add metadata.json with task_type")
     extra = sorted(p.name for p in root.iterdir()
                    if p.name not in RAW_ENTRIES and not (p.is_dir() and p.name.startswith(TEST_PREFIX)))
@@ -109,6 +137,7 @@ def check_raw(args, report: Report) -> None:
         report.check("train/input and train/labels.csv exist", False)
         return
     structure = input_structure(root / TRAIN / INPUT_DIR)
+    report.check("train/input is not empty", bool(structure), "train/input/ contains no files or directories")
     numeric = task_type == "regression"
     names = [TRAIN, VALIDATION] + sorted(p.name for p in root.iterdir() if p.is_dir() and p.name.startswith(TEST_PREFIX))
     splits = {}
@@ -128,7 +157,7 @@ def check_raw(args, report: Report) -> None:
                 report.check(f"{name} labels all occur in train", not unseen, f"unseen: {unseen[:10]}")
     report.data = {"task_type": task_type, "input_structure": structure,
                    "rows": {k: len(v) for k, v in splits.items()}}
-    _check_disjoint(report, {k: v for k, v in splits.items() if k in (TRAIN, VALIDATION)}, LABEL)
+    _check_disjoint(report, {k: v for k, v in splits.items() if k in (TRAIN, VALIDATION)})
 
 
 if __name__ == "__main__":

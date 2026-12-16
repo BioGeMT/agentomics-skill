@@ -2,10 +2,10 @@
 """Static checks on generated train.py / inference.py, before running them.
 
 Mirrors Agentomics' training and inference validators: fixed file names, regular files (not
-symlinks), training_artifacts/ next to train.py with no symlinks, the exact command-line flags,
-and no references to other iterations, attempts, versioned splits, reserved/ test data,
-supplementary/ or (for inference) labels.csv. Pass --run-root to also reject absolute paths
-into the run workspace.
+symlinks), training_artifacts/ next to train.py as a real directory with no symlinks or caches,
+the exact command-line flags, and no references to other iterations, attempts, versioned splits,
+reserved/ test data, supplementary/ or (for inference) labels.csv. Pass --run-root to also reject
+absolute paths into the run workspace.
 
   python check_scripts.py --train-script ATTEMPT/train.py --inference-script ATTEMPT/inference.py --run-root RUN
 """
@@ -59,6 +59,7 @@ def _check_artifacts(report: Report, train_script: Path) -> None:
     artifacts = train_script.parent / "training_artifacts"
     if not report.check("training_artifacts/ exists next to train.py", artifacts.is_dir(), str(artifacts)):
         return
+    report.check("training_artifacts/ is a real directory, not a symlink", not artifacts.is_symlink())
     files = [p for p in artifacts.rglob("*") if p.is_file() or p.is_symlink()]
     report.check("training_artifacts/ is not empty", bool(files))
     links = [str(p.relative_to(artifacts)) for p in artifacts.rglob("*") if p.is_symlink()]

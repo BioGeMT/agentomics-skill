@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Check an architecture written in the Agentomics notation and print its canonical form.
 
-A family is one name from FAMILIES; use 'other' for a family not listed. A composition is
-ensemble(member, member, ...) or hybrid(member, member, ...) with at least 2 members, where each
-member is a family or a composition. Use ensemble when the members are trained separately and their
-predictions are combined; use hybrid when the members are parts of one model trained as a whole.
-A random forest or gradient boosted trees model is a family, not an ensemble.
+A family is one name from the allowed families list below; use 'other' for a family not listed.
+A composition is ensemble(member, member, ...) or hybrid(member, member, ...) with at least 2
+members, where each member is a family or a composition. Use ensemble when the members are trained
+separately and their predictions are combined; use hybrid when the members are parts of one model
+trained as a whole. A random forest or gradient boosted trees model is a family, not an ensemble.
 
   python check_architecture.py "ensemble(random_forest, hybrid(cnn, transformer))"
 """
@@ -16,7 +16,7 @@ import ast
 
 from _common import Report
 
-# The same names and rules as Agentomics-ML (agents/steps/model_architecture.py).
+# The same names and rules as Agentomics (agents/steps/model_architecture.py).
 FAMILIES = (
     "linear", "decision_tree", "random_forest", "gradient_boosted_trees", "svm",
     "nearest_neighbors", "naive_bayes", "gaussian_process",
@@ -48,7 +48,11 @@ def _check_node(node: ast.expr) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=f"Allowed families: {', '.join(FAMILIES)}\nCompositions: {', '.join(COMPOSITIONS)}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("architecture", help='e.g. cnn or "ensemble(random_forest, hybrid(cnn, transformer))"')
     args = ap.parse_args()
     report = Report("check_architecture")

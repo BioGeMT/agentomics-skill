@@ -1,13 +1,15 @@
 """Shared contract, metrics and reporting for the Agentomics validators.
 
-The rules mirror Agentomics-ML (BioGeMT/agentomics-ml): src/agentomics/datasets/data_contract.py,
+The rules mirror Agentomics (BioGeMT/agentomics-ml): src/agentomics/datasets/data_contract.py,
 src/agentomics/utils/ml_tasks/ and the step validators in src/agentomics/agents/steps/.
 Requires Python 3.10+, numpy, pandas and scikit-learn (scipy for regression correlations).
 """
 from __future__ import annotations
 
+import csv
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -20,13 +22,15 @@ INPUT_DIR, LABELS_FILE = "input", "labels.csv"
 DATASET_METADATA = "dataset_metadata.json"
 ID, LABEL, NUMERIC_LABEL, PREDICTION = "id", "label", "numeric_label", "prediction"
 PROBABILITY_PREFIX = "probability_"
-# Rows in mini_train: per class for classification, in total for regression. Matches Agentomics-ML
+# Rows in mini_train: per class for classification, in total for regression. Matches Agentomics
 # (MINI_TRAIN_SAMPLES_PER_CLASS / MINI_TRAIN_SAMPLE_COUNT): enough to exercise train.py and inference.py, small enough to run in seconds.
 MINI_TRAIN_COUNT = 100
 # Seconds a smoke run of train.py or inference.py may take: the 10-minute per-training-command default in references/run-protocol.md.
 SCRIPT_TIMEOUT_SECONDS = 600
 # Recomputing metrics from the same saved predictions differs only by floating-point rounding; a larger gap means different numbers.
 METRIC_TOLERANCE = 1e-9
+# Re-running exported inference on the same input can differ slightly on float32 GPU kernels while real drift is much larger.
+EXPORT_PREDICTION_TOLERANCE = 1e-5
 # Class probabilities must sum to 1 per row; this allows float32 rounding (about 7 significant digits) in a model's softmax output.
 PROBABILITY_SUM_TOLERANCE = 1e-6
 # Probabilities are clipped to [eps, 1 - eps] before log loss so a confident miss gives a large finite loss, not infinity.
@@ -82,7 +86,30 @@ def fail_usage(message: str) -> None:
     sys.exit(2)
 
 
+def is_finite_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def subprocess_env() -> dict[str, str]:
+    """Environment for executing generated scripts without dirtying artifact folders with __pycache__."""
+    return {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def parse_int_series(series: pd.Series, column_name: str) -> pd.Series:
+    """Parse integer values written as text or float-like integers (e.g. '0.0'); reject non-integers."""
+    nums = pd.to_numeric(series.astype(str).str.strip(), errors="coerce")
+    bad_mask = nums.isna() | ~np.isfinite(nums) | (nums != np.round(nums))
+    if bad_mask.any():
+        bad = series[bad_mask].drop_duplicates().head(10).tolist()
+        raise ValueError(f"non-integer {column_name} values: {bad}")
+    return nums.astype(int)
+
+
 # ---------- dataset contract ----------
+
+def is_valid_input_structure(value) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(x, str) and bool(x) for x in value)
+
 
 def input_structure(input_dir: Path) -> list[str]:
     """Sorted top-level entries of input/; directories end with '/'."""
@@ -90,6 +117,8 @@ def input_structure(input_dir: Path) -> list[str]:
 
 
 def check_input_structure(input_dir: Path, expected: list[str]) -> None:
+    if not is_valid_input_structure(expected):
+        raise ValueError(f"invalid input_structure {expected!r}: expected a non-empty list of strings")
     actual = input_structure(input_dir)
     if actual != expected:
         missing = sorted(set(expected) - set(actual))[:10]
@@ -97,23 +126,51 @@ def check_input_structure(input_dir: Path, expected: list[str]) -> None:
         raise ValueError(f"{input_dir} does not match the train/input/ interface. Missing: {missing}; extra: {extra}")
 
 
+def read_strict_csv(path: Path, sep: str = ",") -> pd.DataFrame:
+    """Read a CSV/TSV as strings, rejecting any row whose field count differs from the header."""
+    path = Path(path)
+    try:
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            reader = csv.reader(handle, delimiter=sep)
+            try:
+                header = next(reader)
+            except StopIteration as exc:
+                raise ValueError(f"{path} is empty") from exc
+            if not header:
+                raise ValueError(f"{path} has an empty header")
+            n_cols = len(header)
+            rows = []
+            for row_num, row in enumerate(reader, start=2):
+                if not row:
+                    continue
+                if len(row) != n_cols:
+                    raise ValueError(f"{path}: line {row_num} has {len(row)} fields, expected {n_cols}")
+                rows.append(row)
+    except (csv.Error, OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path} could not be parsed as CSV: {exc}") from exc
+    return pd.DataFrame(rows, columns=header, dtype=str)
+
+
 def read_labels(path: Path, value_column: str, numeric: bool = False) -> pd.DataFrame:
     """Read labels.csv with exactly columns id,<value_column>; reject empty, duplicate or invalid rows."""
     path = Path(path)
     if not path.is_file():
         raise ValueError(f"Labels file does not exist: {path}")
-    try:
-        df = pd.read_csv(path, dtype=str, keep_default_na=False)
-    except (pd.errors.EmptyDataError, pd.errors.ParserError) as exc:
-        raise ValueError(f"{path} must be a valid CSV with columns {[ID, value_column]}") from exc
-    if set(df.columns) != {ID, value_column}:
+    df = read_strict_csv(path)
+    if list(df.columns) != [ID, value_column] and set(df.columns) != {ID, value_column}:
+        raise ValueError(f"{path} must contain exactly columns {sorted([ID, value_column])}, found {list(df.columns)}")
+    if len(df.columns) != 2:
         raise ValueError(f"{path} must contain exactly columns {sorted([ID, value_column])}, found {list(df.columns)}")
     if df.empty:
         raise ValueError(f"{path} contains no label rows")
     problems = []  # report every problem in one pass, not just the first
-    ids = df[ID].str.strip()
+    raw_ids = df[ID]
+    ids = raw_ids.str.strip()
     if (ids == "").any():
         problems.append(f"{(ids == '').sum()} empty id(s)")
+    ws_ids = raw_ids[(ids != "") & (raw_ids != ids)].drop_duplicates().head(10).tolist()
+    if ws_ids:
+        problems.append(f"ids with leading or trailing whitespace: {ws_ids} (up to 10)")
     dups = ids[(ids != "") & ids.duplicated()].drop_duplicates().head(10).tolist()
     if dups:
         problems.append(f"duplicate ids: {dups} (up to 10)")
@@ -147,36 +204,41 @@ def check_split_folder(split_dir: Path, value_column: str, expected_structure: l
     return labels
 
 
-def sort_class_labels(labels) -> list[str]:
-    """Numeric-looking labels sort by value, otherwise lexicographically (as Agentomics does)."""
-    labels = [str(x) for x in labels]
-    try:
-        if all(math.isfinite(float(x.strip())) for x in labels):
-            return sorted(labels, key=lambda x: float(x.strip()))
-    except ValueError:
-        pass
-    return sorted(labels)
-
-
 def load_metadata(dataset_dir: Path) -> dict:
-    path = Path(dataset_dir) / DATASET_METADATA
+    root = Path(dataset_dir)
+    path = root / DATASET_METADATA
     if not path.is_file():
-        raise ValueError(f"{path} is missing")
-    meta = json.loads(path.read_text())
+        alt = root / "metadata.json"
+        if alt.is_file():
+            path = alt
+        else:
+            raise ValueError(f"{path} is missing")
+    try:
+        meta = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError) as exc:
+        raise ValueError(f"{path} is not valid JSON: {exc}") from exc
+    if not isinstance(meta, dict):
+        raise ValueError(f"{path} must contain a JSON object")
     if meta.get("task_type") not in TASK_TYPES:
         raise ValueError(f"{path}: task_type must be one of {TASK_TYPES}")
     if meta["task_type"] == "classification":
         mapping = meta.get("label_to_scalar")
-        if not mapping:
-            raise ValueError(f"{path}: label_to_scalar is required for classification")
-        values = sorted(int(v) for v in mapping.values())
+        if mapping is None and isinstance(meta.get("task_metadata"), dict):
+            mapping = meta["task_metadata"].get("label_to_scalar")
+        if not isinstance(mapping, dict) or len(mapping) < 2:
+            raise ValueError(f"{path}: label_to_scalar must map at least 2 classes for classification")
+        bad_vals = [v for v in mapping.values() if not isinstance(v, int) or isinstance(v, bool)]
+        if bad_vals:
+            raise ValueError(f"{path}: label_to_scalar values must be integers, got {bad_vals[:10]}")
+        values = sorted(mapping.values())
         if values != list(range(len(values))):
             raise ValueError(f"{path}: label_to_scalar values must be 0..K-1, got {values}")
+        meta = {**meta, "label_to_scalar": mapping}
     return meta
 
 
 def class_ids(meta: dict) -> list[int]:
-    return sorted(int(v) for v in meta["label_to_scalar"].values())
+    return sorted(meta["label_to_scalar"].values())
 
 
 # ---------- generated-script portability ----------

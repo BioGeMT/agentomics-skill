@@ -72,7 +72,7 @@ def write_split(folder: Path, frame: pd.DataFrame) -> None:
 
 @pytest.fixture
 def run_dir(tmp_path: Path) -> Path:
-    """A prepared dataset, an accepted split, a trained model, inference and an export."""
+    """A prepared dataset, an accepted split, a trained model, inference, evaluation and an export."""
     rng = np.random.default_rng(0)
     n = 400
     data = pd.DataFrame({"id": [f"train-{i}" for i in range(n)], "f1": rng.normal(size=n), "f2": rng.normal(size=n)})
@@ -101,15 +101,22 @@ def run_dir(tmp_path: Path) -> Path:
     artifacts = attempt / "train" / "training_artifacts"
     subprocess.run([sys.executable, attempt / "train" / "train.py", "--train-data", split / "train",
                     "--validation-data", split / "validation", "--artifacts-dir", artifacts], check=True)
-    preds = attempt / "evaluate" / "validation_predictions.csv"
-    preds.parent.mkdir()
-    subprocess.run([sys.executable, attempt / "infer" / "inference.py", "--input", split / "validation" / "input",
-                    "--output", preds, "--artifacts-dir", artifacts], check=True)
+    eval_dir = attempt / "evaluate" / "attempt-1"
+    code, report = run(
+        "evaluate.py",
+        "--inference-script", attempt / "infer" / "inference.py",
+        "--artifacts-dir", artifacts,
+        "--split-dir", split,
+        "--dataset-dir", dataset,
+        "--output-dir", eval_dir,
+    )
+    assert code == 0, report
 
     best = tmp_path / "best-staging"
     shutil.copytree(attempt / "train", best / "model_training")
     (best / "model_inference").mkdir()
     shutil.copy(attempt / "infer" / "inference.py", best / "model_inference" / "inference.py")
+    shutil.copy(eval_dir / "metrics.json", best / "metrics.json")
     (best / "runtime_info").mkdir()
     (best / "runtime_info" / "python.txt").write_text(sys.version)
     write_manifest(best)
@@ -118,6 +125,7 @@ def run_dir(tmp_path: Path) -> Path:
 
 def write_manifest(best: Path) -> None:
     lines = ["# Manifest", ""]
-    for path in sorted(p for p in best.rglob("*") if p.is_file() and p.name != "manifest.md"):
-        lines.append(f"- {path.relative_to(best)}: {hashlib.sha256(path.read_bytes()).hexdigest()}")
-    (best / "manifest.md").write_text("\n".join(lines) + "\n")
+    manifest_path = best / "manifest.md"
+    for path in sorted(p for p in best.rglob("*") if p.is_file() and p != manifest_path):
+        lines.append(f"- {path.relative_to(best).as_posix()}: {hashlib.sha256(path.read_bytes()).hexdigest()}")
+    manifest_path.write_text("\n".join(lines) + "\n")
