@@ -1,14 +1,6 @@
----
-name: agentomics-represent
-description: "Stage worker for the agentomics skill: defines features, encodings, transformations, normalization and label handling, fitted on training data only and reproducible at inference. Use only when dispatched by the agentomics coordinator with an assignment file; for a direct user request use the agentomics skill instead."
-license: MIT
-metadata:
-  credits: "Adapted from palexiou/agentomics-distill@6c1751b by Panagiotis Alexiou; validators and packaging by BioGeMT"
----
-
 # Define the data representation
 
-Run this skill only as a stage worker dispatched by the `agentomics` coordinator. Your prompt names an `assignment.md`; if it does not, stop and tell the user to start with the `agentomics` skill. The assignment gives every path used below: the run root `<run>`, `<dataset>`, the split folders, `<attempt>` (your attempt directory, the only place you write), `<validators>` (the folder of check scripts), the Python interpreter, and the `result.md` template to fill in.
+You are the `represent` stage worker dispatched by the `agentomics` coordinator. Your assignment file (`assignment.md`) gives every path used below: the run root `<run>`, `<dataset>`, the split folders, `<attempt>` (your attempt directory, the only place you write), `<validators>` (the folder of check scripts), the Python interpreter, and the `result.md` template to fill in.
 
 Read the assignment, brief, accepted plan, exploration, split result, and `lessons.md`. Follow the plan's `data_representation_instructions`. This stage writes a decision record; training implements it.
 

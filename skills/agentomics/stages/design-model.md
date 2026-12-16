@@ -1,14 +1,6 @@
----
-name: agentomics-design-model
-description: "Stage worker for the agentomics skill: chooses the model architecture and hyperparameters for the accepted representation, task and resource budget. Use only when dispatched by the agentomics coordinator with an assignment file; for a direct user request use the agentomics skill instead."
-license: MIT
-metadata:
-  credits: "Adapted from palexiou/agentomics-distill@6c1751b by Panagiotis Alexiou; validators and packaging by BioGeMT"
----
-
 # Choose the model
 
-Run this skill only as a stage worker dispatched by the `agentomics` coordinator. Your prompt names an `assignment.md`; if it does not, stop and tell the user to start with the `agentomics` skill. The assignment gives every path used below: the run root `<run>`, `<dataset>`, the split folders, `<attempt>` (your attempt directory, the only place you write), `<validators>` (the folder of check scripts), the Python interpreter, and the `result.md` template to fill in.
+You are the `design-model` stage worker dispatched by the `agentomics` coordinator. Your assignment file (`assignment.md`) gives every path used below: the run root `<run>`, `<dataset>`, the split folders, `<attempt>` (your attempt directory, the only place you write), `<validators>` (the folder of check scripts), the Python interpreter, and the `result.md` template to fill in.
 
 Read the assignment, brief, accepted plan, exploration, split result, representation, `lessons.md` and prior iteration results supplied by the coordinator. Follow the plan's `model_architecture_instructions`. This stage writes a decision record; training implements it.
 
