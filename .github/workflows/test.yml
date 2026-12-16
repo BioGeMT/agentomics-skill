@@ -1,6 +1,7 @@
 name: test
 on:
   push:
+    branches: [main]
   pull_request:
 jobs:
   validators:
@@ -10,5 +11,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy pandas scikit-learn scipy pytest pyyaml
+      - run: pip install numpy pandas scikit-learn scipy pytest pyyaml agentomics
+      - run: python -c "import agentomics.utils.ml_tasks"
       - run: pytest -q tests
