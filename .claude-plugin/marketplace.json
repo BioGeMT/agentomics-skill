@@ -1,0 +1,16 @@
+{
+  "name": "agentomics",
+  "description": "Agentomics skills for autonomous ML model development",
+  "owner": {
+    "name": "BioGeMT",
+    "url": "https://github.com/BioGeMT"
+  },
+  "plugins": [
+    {
+      "name": "agentomics",
+      "source": "./",
+      "description": "Distilled Agentomics: your coding agent develops a supervised ML model itself through the Agentomics loop (plan, explore, split, represent, design, train, infer, evaluate, analyze) with subagents, run records, executable validators, best-model export and a report.",
+      "version": "0.1.0"
+    }
+  ]
+}

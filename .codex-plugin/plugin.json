@@ -1,0 +1,38 @@
+{
+  "name": "agentomics",
+  "version": "0.1.0",
+  "description": "Distilled Agentomics: your coding agent develops a supervised ML model itself through the Agentomics loop (plan, explore, split, represent, design, train, infer, evaluate, analyze) with subagents, run records, executable validators, best-model export and a report.",
+  "author": {
+    "name": "BioGeMT",
+    "url": "https://github.com/BioGeMT"
+  },
+  "homepage": "https://biogemt.github.io/agentomics-ml/",
+  "repository": "https://github.com/BioGeMT/agentomics-skill",
+  "license": "MIT",
+  "keywords": [
+    "agent-skills",
+    "machine-learning",
+    "bioinformatics",
+    "automl",
+    "biomedical"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Agentomics",
+    "shortDescription": "Autonomous ML model development, run by your agent",
+    "developerName": "BioGeMT",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Use $agentomics to develop a classifier for data/train.csv. Work for up to 90 minutes on CPU."
+    ],
+    "websiteURL": "https://biogemt.github.io/agentomics-ml/",
+    "brandColor": "#262422",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.png"
+  }
+}
