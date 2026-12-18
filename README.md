@@ -151,6 +151,6 @@ The tests build a synthetic run, check that every validator passes it and fails 
 
 [`evals/`](evals/README.md) holds three agent scenarios (a classification, a grouped regression, and a broken dataset that must stop) with the expectations to check after each run. They are run by hand in a real agent session.
 
-## Credits
+## Agentomics version
 
-The skill is adapted, with permission, from `agentomics-distill` by Panagiotis Alexiou (commit `6c1751b`). The workflow and validators follow [Agentomics](https://github.com/BioGeMT/agentomics-ml) at commit [`e2c892a`](https://github.com/BioGeMT/agentomics-ml/commit/e2c892a4c57558a7209f63ac917f7e837bae69e0) (`v2.1.0` + `#196`, `#180`).
+This skill tracks [Agentomics](https://github.com/BioGeMT/agentomics-ml) `main` at commit [`e2c892a`](https://github.com/BioGeMT/agentomics-ml/commit/e2c892a4c57558a7209f63ac917f7e837bae69e0) (`v2.1.0` + `#196`, `#180`).

@@ -4,7 +4,7 @@ description: Develops a supervised machine-learning model (classification or reg
 license: MIT
 compatibility: Needs a shell and Python 3.10+ with numpy, pandas and scikit-learn (scipy for regression). Works best on a host that can start subagents; without them it runs the stages itself in single-agent mode.
 metadata:
-  credits: "Adapted from palexiou/agentomics-distill@6c1751b by Panagiotis Alexiou; validators and packaging by BioGeMT"
+  agentomics_commit: "e2c892a"
 ---
 
 # Agentomics
