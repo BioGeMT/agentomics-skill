@@ -36,7 +36,7 @@ When iterations stop, and only for the final `best/` export: run `check_inferenc
 Write `report.md` with:
 
 - Outcome and run status, task, dataset identity and prepared layout.
-- Iteration table: iteration, split identity, trained architecture (canonical notation), validation metrics, best flag, status/failure.
+- Iteration table: iteration, split identity, trained architecture (canonical notation), validation sample count (`Val. n`), validation metrics, primary-metric change vs. previous iteration (omitted when the split changes), best flag, status/failure.
 - Best model: representation, planned and trained architecture, training summary, validation and test metrics, artifact paths and checksums.
 - How to run inference with the export, using the exact command and required environment.
 - Prediction-analysis findings for the best iteration.
